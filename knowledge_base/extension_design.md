@@ -62,4 +62,4 @@ A fuller discussion of DAPO and Dr. GRPO is in [`dapo_and_related_work.md`](dapo
 
 ## Decision rule
 
-If the threshold-impact forecast is low or filtering gives no gain, report that outcome. If a variant helps, report environment steps to target and validation success; a second seed would be needed to establish that the gain survives run-to-run variation, but it is outside this handoff.
+If the threshold-impact forecast is low or filtering gives no gain, report that outcome. If a variant helps, report environment steps to target and validation success; a second seed would be needed to establish that the gain survives run-to-run variation.

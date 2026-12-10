@@ -51,4 +51,4 @@ Implemented. Every GiGPO-family run logs `gigpo_diag/*` and writes `gigpo_diag/s
 - ALFWorld can reset and accept actions on the Linux machine.
 - `bash week1/smoke_gigpo.sh` prints SMOKE PASSED: updates, validation, diagnostics, checkpoint and resume all verified, with command, versions and log captured.
 
-The last two items require the separate Linux training machine and remain pending until run there.
+The last two items were completed on the Omni cluster (see `results/omni-short-10333/README.md` and `run-logs/`).

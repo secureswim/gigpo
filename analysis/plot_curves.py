@@ -14,6 +14,7 @@ from pathlib import Path
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+from matplotlib.ticker import FuncFormatter  # noqa: E402
 import pandas as pd  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -90,11 +91,13 @@ def main():
 
     fig, axes = plt.subplots(1, 2, figsize=(12, 4.2), dpi=150)
     for ax, x, xl in [(axes[0], "step", "Training step"), (axes[1], "env", "Environment steps (cumulative)")]:
-        plot_metric(data, SUCCESS, x, ax)
+        plot_metric(data, SUCCESS, x, ax, label_last=False)
         style(ax, xl, "Validation success rate")
+        if x == "env":
+            ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v / 1e3:.0f}k"))
         if args.threshold is not None:
             ax.axhline(args.threshold, color=MUTED, linewidth=1, linestyle="--")
-    axes[0].legend(frameon=False, fontsize=8, loc="lower right")
+    axes[0].legend(frameon=False, fontsize=8, loc="upper left")
     fig.suptitle("ALFWorld validation success, Qwen2.5-1.5B-Instruct", color=INK, x=0.01, ha="left")
     fig.tight_layout()
     fig.savefig(out / "success_curves.png")

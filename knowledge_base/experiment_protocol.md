@@ -12,7 +12,7 @@ All conditions are launched by `cluster/omni/job.sbatch <condition>`, which call
 | `gigpo_threshold` | seed-0 extension: `group_filter=threshold` with `MIN_GROUP_SIZE=2` and the fixed `MIN_RETURN_STD=0.075` (rule v2), written to `thresholds.env` by the diagnostic |
 | `gigpo_weighted` | seed-0 extension: `group_filter=weighted` with `WEIGHT_TAU` from the diagnostic |
 
-Only these three seed-0 conditions may be launched under this handoff. Both extensions run when thresholds can be derived, even if the threshold diagnostic predicts a small effect. If no groups have return spread by the control's final step, no thresholds are derived and the runbook requests a new plan. GRPO and dynamic GiGPO remain in the pinned upstream snapshot for reference but are not run.
+We ran only these three seed-0 conditions. Both extensions were run once thresholds could be derived, whatever the forecast effect. GRPO and dynamic GiGPO remain in the pinned upstream snapshot for reference but were not run.
 
 GiGPO keeps its method-specific settings: γ = 0.95, ω = 1, `mean_std_norm`.
 
@@ -33,7 +33,7 @@ Paper reference (Table 1, Qwen2.5-1.5B, mean ± std over 3 seeds): GiGPO w/ std 
 
 - **Checkpoints:** `SAVE_FREQ=5`, keep 2, `resume_mode=auto`, identical for every condition. Runs longer than the Slurm time limit are submitted as job chains (`cluster/omni/submit_chain.sh`). Each job resumes from the latest checkpoint. After a resume the environment RNG restarts, so the task sequence differs from an uninterrupted run. Note any resume in the run record.
 - **Success threshold for "steps to target": 0.70 validation success.** It is a fixed reference threshold for comparing the three GiGPO-family conditions. Change it only before the first full run, and record the change here.
-- **Seed:** only `env.seed=0` is authorized in this handoff; validation uses seed 1000. All three conditions are paired on this seed. vLLM sampling is not seeded, so a rerun is not bit-identical. One-seed findings are preliminary.
+- **Seed:** all training runs use `env.seed=0`; in-training validation uses seed 1000. All three conditions are paired on this seed. vLLM sampling is not seeded, so a rerun is not bit-identical. One-seed findings are preliminary.
 - **Budget:** 150 steps per run, as in the paper. A shorter budget (`TOTAL_EPOCHS`) is allowed only by H2 approval, and must then be the same for every compared condition.
 - **Validation:** the pinned scripts sample at temperature 0.4 on 128 tasks drawn from `valid_seen` (`eval_in_distribution`) every 5 steps. `VAL_BATCH` only sets how many run at once. Each validation round resets the environments, so successive points appear to use different task draws. Points are noisy. Report the mean of the last 3 validation points next to the final one.
 - **Extension thresholds:** rule v2 in `threshold_rule.md`. `MIN_RETURN_STD` is fixed from the reward structure; `WEIGHT_TAU` comes from the seed-0 GiGPO run's training batches, steps 1–20.
@@ -48,4 +48,4 @@ Paper reference (Table 1, Qwen2.5-1.5B, mean ± std over 3 seeds): GiGPO w/ std 
 
 ## Result record
 
-Copy `results/TEMPLATE.md` to `results/<run>.md` for each run. Keep checkpoints and logs outside Git (`runs/`, `slurm-logs/`), and put their paths in the record. Record failed runs and resumes too. Approvals go in `results/decisions.md`.
+The training and evaluation logs of our runs are archived in [`run-logs/`](../run-logs/README.md). The tables and figures derived from them are in [`results/`](../results/README.md). Team decisions are recorded in `results/decisions.md`; `results/TEMPLATE.md` is the record template for new runs.

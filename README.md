@@ -1,74 +1,95 @@
-# GiGPO: ALFWorld reproduction and anchor-group study
+# Step-level credit assignment in GiGPO
 
-RL course project *Efficient Step-Level Credit Assignment in GiGPO* (Siddharth Kumar, Aditi Kumar, Vansh Narula). The proposal is in [`GIGPO - RL.pptx`](GIGPO%20-%20RL.pptx).
+Reinforcement Learning course project, IIIT-Delhi, 2026.
+Siddharth Kumar, Aditi Kumar, Vansh Narula.
 
-## In one paragraph
+GiGPO (Feng et al., NeurIPS 2025) trains LLM agents with two advantages. One is an episode-level advantage, as in GRPO. The other is a step-level advantage computed inside *anchor groups*: steps from different rollouts of the same task that saw the same observation. We reproduced GiGPO on text ALFWorld with Qwen2.5-1.5B-Instruct. We then tested whether suppressing or down-weighting the step-level signal of weak anchor groups helps.
 
-GiGPO (Feng et al., NeurIPS 2025) trains LLM agents with two advantages: an episode-level one, as in GRPO, and a step-level one computed inside *anchor groups*, the steps from different rollouts of a task that saw the same observation. With std normalisation, every anchor group pushes the policy equally hard, whatever its return gap. This project asks whether suppressing or down-weighting step-level signal from weak anchor groups helps. The current GPU handoff runs exactly three seed-0 conditions on text ALFWorld with `Qwen/Qwen2.5-1.5B-Instruct`:
+## Findings
 
-| Condition | What it does |
-| --- | --- |
-| `gigpo` | original GiGPO (control); also writes the anchor-group diagnostic |
-| `gigpo_threshold` | zeroes the step advantage of groups whose returns differ by no more than one invalid-action penalty (return std < 0.075) |
-| `gigpo_weighted` | scales each group's step advantage by `s/(s+τ)·(n−1)/n`, mass-preserving, with τ = median spread from control steps 1–20 |
+1. **The reproduction matches the paper.** Our GiGPO run reaches 87.0% held-out success on one B200 GPU; the paper reports 86.7 ± 1.7% on 2×H100.
+2. **Degenerate anchor groups are already silent.** Groups of one, or groups whose members all got the same return, get exactly zero step advantage under GiGPO's normalisation. That covers 63.7% of step samples in the first 20 steps, so filtering them would change nothing.
+3. **Standard-deviation normalisation is scale-free.** Every two-member group gets a step advantage of ±1/√2, whether its returns differ by 10 (one success, one failure) or by 0.1 (one invalid-action penalty). In the first 20 steps, 40.3% of the step samples with nonzero signal came from such penalty-scale groups.
+4. **Neither extension helped.** Zeroing the signal of penalty-scale groups gave 84.4% (paired p = 0.086 against the control). Weighting groups by their return spread gave 77.8% (p = 1.2 × 10⁻⁸). Neither learned faster during training.
 
-The thresholds follow a fixed rule, v2, set before any run ([`knowledge_base/threshold_rule.md`](knowledge_base/threshold_rule.md)). Both variants run even if a small threshold effect is forecast. GRPO, dynamic GiGPO and additional seeds are outside this handoff.
+Our interpretation: ALFWorld is deterministic, so a small return gap is not noise. It records that one action was invalid, which is a useful signal early in training. Each condition has a single training seed, so these comparisons are preliminary.
 
-## How to run
+## Results
 
-**Start with [`HANDOFF_SEED0.md`](HANDOFF_SEED0.md), then follow [`RUNBOOK_OMNI.md`](RUNBOOK_OMNI.md) step by step on IIIT Delhi's Omni cluster.** Agents must also read [`AGENTS.md`](AGENTS.md). Background, a glossary and an FAQ are in [`knowledge_base/README.md`](knowledge_base/README.md). No other procedure in this repository is current.
+Held-out success of the step-150 checkpoints on ALFWorld `valid_seen`, over the same 640 episodes (5 evaluation seeds × 128) for every model:
 
-```text
-Omni login node                           Omni GPU batch jobs (sbatch)
----------------                           ----------------------------
-1  clone, check snapshot
-2  prepare.sh (env, model, data, tests)
-3  choose resources ── H1 ─────────────▶  4  preflight
-                                          5  smoke (2 steps) → hours per run
-6  budget ── H2 ───────────────────────▶  7  gigpo control (150 steps, chained)
-8  choose_thresholds.py (after step 20)
-   checks: rule v2, no "Other" band ───▶  9  gigpo_threshold + gigpo_weighted
-10 summarize.py, plot_curves.py, run records, report
-   H3 whenever the runbook does not decide
+| Condition | What it changes | Held-out success | Model |
+| --- | --- | ---: | --- |
+| `gigpo` | nothing (control) | **87.0%** | [baseline-seed0](https://huggingface.co/vanshnarula/gigpo-qwen2.5-1.5b-alfworld-baseline-seed0) |
+| `gigpo_threshold` | zeroes the step advantage of groups with return std < 0.075 | 84.4% | [threshold-seed0](https://huggingface.co/vanshnarula/gigpo-qwen2.5-1.5b-alfworld-threshold-seed0) |
+| `gigpo_weighted` | scales each group's step advantage by `s/(s+τ)·(n−1)/n`, keeping the total fixed (τ = 1.175) | 77.8% | [weighted-seed0](https://huggingface.co/vanshnarula/gigpo-qwen2.5-1.5b-alfworld-weighted-seed0) |
+
+![Validation success during training](results/figures/success_curves.png)
+
+More tables, the task-type breakdown and the anchor-group diagnostic are in [`results/README.md`](results/README.md). The proposal is [`proposal.pptx`](proposal.pptx).
+
+## What we changed in GiGPO
+
+GiGPO's step advantage for a step at time *t* in anchor group *g* is (G_t − mean_g G) / std_g G, where G_t is the discounted return from that step. It is added to the episode advantage, and the policy is updated with the usual clipped PPO objective plus a KL penalty. Both extensions change only the step term; everything else is identical across the three runs.
+
+- **Threshold filter:** the step advantage is set to zero when the group's return std s_g is below 0.075. That value sits just above 0.1/√2 = 0.0707, the largest std of a group whose returns differ only by the invalid-action penalty.
+- **Divergence weight:** the step advantage is multiplied by w_g = s_g / (s_g + τ) · (n_g − 1)/n_g, then rescaled so that Σ|step advantage| over the batch is unchanged. τ is the median s_g of the control's first 20 steps.
+
+Both thresholds were fixed from the reward structure and the control's training batches before any validation result was seen ([`knowledge_base/threshold_rule.md`](knowledge_base/threshold_rule.md), [`results/decisions.md`](results/decisions.md)).
+
+The code is in [`extension/gigpo_ext.py`](extension/gigpo_ext.py) and [`extension/verl-agent-ext.patch`](extension/verl-agent-ext.patch). With `group_filter=none`, the patched trainer computes advantages bit-identical to upstream.
+
+## Reproducing
+
+The full procedure, including installation and resource checks, is in [`RUNBOOK_OMNI.md`](RUNBOOK_OMNI.md). It is written for IIIT Delhi's Omni Slurm cluster, but the steps carry over to any machine with one 80 GB GPU and plenty of host RAM. In short:
+
+```bash
+bash cluster/omni/prepare.sh                     # environment, model, data, patched tree, tests
+source cluster/omni/resources.env
+SEED=0 bash cluster/omni/submit_chain.sh gigpo <jobs> $RESOURCE_FLAGS
+python3 analysis/choose_thresholds.py --diag runs/gigpo_seed0/gigpo_diag/step_groups.jsonl
+SEED=0 bash cluster/omni/submit_chain.sh gigpo_threshold <jobs> $RESOURCE_FLAGS
+SEED=0 bash cluster/omni/submit_chain.sh gigpo_weighted  <jobs> $RESOURCE_FLAGS
 ```
 
-## Status (18 November 2026)
+The tables and figures can be regenerated from the archived logs without a GPU:
 
-**Done:**
-- The software stack ran on Omni (smoke job 10333, reduced settings, pre-merge code).
-- The extension, diagnostics, checkpoint/resume, launcher, analysis tools and Omni scripts are built.
-- Threshold rule v2 was adopted before any run: the old percentile rule was retired, and the diagnostic now reports return bands ([`results/decisions.md`](results/decisions.md)).
-- 35 CPU tests: 32 pass locally and 3 skip without Hydra, OmegaConf or Ray; all run on Omni.
+```bash
+python3 analysis/heldout_eval.py
+python3 analysis/summarize.py --runs <runs> --threshold 0.70
+python3 analysis/plot_curves.py --runs <runs> --out results/figures --threshold 0.70
+python3 -m pytest -q tests        # 35 CPU tests
+```
 
-**Next:** merge branch `threshold-rule-v2` into `main`, then runbook step 1 on Omni. No training result exists yet. The full ledger is in [`knowledge_base/status.md`](knowledge_base/status.md).
+## Repository layout
 
-## Repository map
-
-| Path | Purpose |
+| Path | Contents |
 | --- | --- |
-| `HANDOFF_SEED0.md` | scope, exact command sequence and pass conditions for the next agent |
-| `RUNBOOK_OMNI.md` | the procedure: setup, resource choice, smoke, budget, runs, diagnostic, analysis, approval gates |
-| `AGENTS.md` | rules for an AI agent operating the runbook |
-| `knowledge_base/` | index and glossary (`README.md`), operator FAQ, status ledger, protocol, method and code map, extension design, reward and return structure, threshold rule, DAPO and related work, compute plan; `archive/` holds superseded notes |
-| `cluster/omni/` | Omni scripts: `env.sh`, `prepare.sh`, `constraints.txt`, `resources.env`, `job.sbatch`, `submit_chain.sh` |
-| `scripts/run_condition.sh` | launches one condition with matched settings; refuses changes to protected experiment settings, other conditions and nonzero seeds |
-| `extension/` | `gigpo_ext.py` (diagnostics, threshold filter, divergence weight) and `verl-agent-ext.patch` (trainer hooks and fixes) |
-| `setup/` | `build_ext_tree.sh` (builds the patched copy in `work/`) and `preflight.sh` (login and GPU checks) |
-| `upstream-verl-agent/` | official code at commit `f974dc5` (paper era), verified byte-identical; never edited |
-| `week1/` | baseline-settings checker, ALFWorld check, smoke test and its checker |
-| `analysis/` | progress table, threshold rule and diagnostic (`choose_thresholds.py`), outcome table, learning curves, W&B download |
-| `tests/` | CPU tests (`python3 -m pytest -q tests`) |
-| `results/` | run records, decisions log, diagnostic, summary and figures; `omni-short-10333/` is the first smoke run |
-| `UPSTREAM_SHA256SUMS.txt` | checksums of key upstream files, including every file the patch touches |
+| `extension/` | the anchor-group diagnostics, threshold filter and divergence weight, and the trainer patch |
+| `upstream-verl-agent/` | the official verl-agent code at commit `f974dc5` (the paper-era snapshot), unmodified |
+| `scripts/run_condition.sh` | launches one condition with matched settings; refuses overrides of protected experiment settings |
+| `cluster/omni/` | Omni setup and Slurm scripts |
+| `setup/` | builds the patched copy of upstream and runs preflight checks |
+| `analysis/` | threshold rule and diagnostic report, run summaries, learning curves, held-out evaluation |
+| `tests/` | CPU tests for the extension, launcher and analysis tools |
+| `results/` | result tables, figures, the anchor-group diagnostic and team decisions |
+| `run-logs/` | the training and evaluation logs from Omni |
+| `knowledge_base/` | background notes on the method, reward structure, threshold rule, related work and compute |
+| `week1/` | snapshot check, ALFWorld check and smoke test |
+| `RUNBOOK_OMNI.md` | step-by-step procedure for running the experiments |
 
-## Reference results
+## Limitations
 
-The paper (Table 1, Qwen2.5-1.5B, mean over 3 seeds, 2×H100) reports:
-- **GiGPO (w/ std, our setting): 86.7 ± 1.7%** ALFWorld success.
-- **GRPO: 72.8 ± 3.6%.**
+- One training seed per condition. The paper's own seed-to-seed spread (±1.7 points) is about the size of the threshold filter's gap.
+- We did not run our own GRPO baseline; the GRPO figure is the paper's (72.8 ± 3.6%).
+- ALFWorld only. The 128-episode evaluations draw from a limited pool of games, so games recur across seeds.
+- The weighted run's in-training validation (88.3%) is well above its held-out result (77.8%); we have not explained that gap.
+- The script that wrote the per-episode evaluation records (`episodes.jsonl`) is not in this repository. The evaluations ran the trainer with `trainer.val_only=True` from each step-150 checkpoint, with `env.seed` set to 128, 256, 384, 512 and 640.
 
-These are targets to compare against, not guaranteed outcomes.
+## References
 
-The snapshot is the parent of upstream's 3 June 2025 update, which the authors say changed results. Upstream code keeps its Apache-2.0 license and notices.
+- L. Feng, Z. Xue, T. Liu, B. An. [Group-in-Group Policy Optimization for LLM Agent Training](https://arxiv.org/abs/2505.10978). NeurIPS 2025. Code: [langfengQ/verl-agent](https://github.com/langfengQ/verl-agent).
+- Q. Yu et al. DAPO: An Open-Source LLM Reinforcement Learning System at Scale. 2025.
+- M. Shridhar et al. ALFWorld: Aligning Text and Embodied Environments for Interactive Learning. ICLR 2021.
 
-The TurtleBot3 demonstration is an optional stretch goal and is not part of the runbook.
+The upstream code in `upstream-verl-agent/` keeps its Apache-2.0 license and notices.

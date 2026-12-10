@@ -2,7 +2,7 @@
 
 **Scope:** Run only `gigpo`, `gigpo_threshold` and `gigpo_weighted`, all with `SEED=0`. Do not submit GRPO, dynamic GiGPO or another seed. Run both extensions after deriving thresholds from the control's training diagnostics, even when the estimated threshold impact is small. The `preflight` and `smoke` jobs are setup checks, not experimental conditions.
 
-This is the only procedure for running the experiments. It is written for a person or an AI agent working on IIIT Delhi's **Omni** Slurm cluster. Follow the steps in order. Do not use any other cluster, script or instruction, including the archived IIIT `gpurun` server notes.
+This is the procedure we followed on IIIT Delhi's **Omni** Slurm cluster to produce the runs in [`run-logs/`](run-logs/README.md). It was written before the runs, so the Omni facts below are those known at the time; the full runs ended up on one NVIDIA B200 (allocation 10605). Follow the steps in order to reproduce them.
 
 ## Rules
 

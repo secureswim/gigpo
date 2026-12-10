@@ -66,4 +66,4 @@ Bands need the per-group `mins`/`maxs` that `extension/gigpo_ext.py` records (ad
 
 ## Changing the rule
 
-The rule is part of the experiment. It may change only with written team approval recorded in `results/decisions.md`, and only before the control's diagnostic is read. An agent operating the runbook must never change it (`AGENTS.md` rule 3).
+The rule is part of the experiment. It may change only with written team approval recorded in `results/decisions.md`, and only before the control's diagnostic is read.
